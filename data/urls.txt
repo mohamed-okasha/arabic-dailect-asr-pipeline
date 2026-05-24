@@ -1,0 +1,7 @@
+# One TikTok video URL per line. Blank lines and lines starting with '#'
+# are ignored. Collect URLs by browsing a hashtag on TikTok manually,
+# then paste them here.
+# Example:
+# https://www.tiktok.com/@username/video/1234567890123456789
+https://www.tiktok.com/@ahmed_7sager/video/7636509928269663509
+https://www.youtube.com/shorts/eLWogVQSd4Y

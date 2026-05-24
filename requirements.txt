@@ -1,0 +1,4 @@
+yt-dlp>=2024.1.0
+curl_cffi
+pillow
+opencv-python

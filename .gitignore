@@ -1,0 +1,17 @@
+
+src/__pycache__/
+
+raw/
+frames/
+data/raw/
+data/frames/
+CLAUDE.md
+.DS_Store
+
+*.jsonl
+
+*.jpg
+
+*.wav
+
+*.csv
