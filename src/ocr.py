@@ -111,6 +111,19 @@ def _is_hallucination(text: str) -> bool:
     return any(m in low for m in _HALLUCINATION_MARKERS)
 
 
+def _is_spaced_single_letters(text: str) -> bool:
+    # Output like "ي ب ة ي ت ي" or "ا ل ا" is almost always Gemma
+    # hallucinating on a non-caption crop. Real captions can include short
+    # function words ("و", "في", "من", "إلى"), so we don't reject on a few
+    # single-letter tokens - only when the majority of tokens are single
+    # Arabic letters, which is the hallucination signature.
+    tokens = text.split()
+    if len(tokens) < 2:
+        return False
+    singles = sum(1 for t in tokens if len(t) == 1 and "؀" <= t <= "ۿ")
+    return singles >= 2 and singles / len(tokens) >= 0.6
+
+
 # The model may wrap the result, e.g. 'The text is: "..."' or stray tags.
 # Strip these so transcripts contain only the caption text.
 _WRAPPER_PREFIX = re.compile(
@@ -470,14 +483,31 @@ def ocr_image(img: Image.Image) -> str:
     return _clean(out)
 
 
-def ocr_frame(frame_path: Path) -> str:
-    """OCR the caption band of one frame. Returns stripped text ('' if none)."""
+def ocr_frame(
+    frame_path: Path, preferred_idx: int | None = None
+) -> tuple[str, int | None]:
+    """OCR the caption band of one frame.
+
+    Returns (text, winning_crop_index). text is '' when no crop produced a
+    usable Arabic caption; winning_crop_index is None in that case.
+
+    If preferred_idx is given, that crop is tried first (a band that worked
+    on previous frames of the same video is very likely to work again), and
+    only on failure do we fall back to the full sweep.
+    """
     img = Image.open(frame_path).convert("RGB")
-    for crop in _caption_crops(img):
-        text = ocr_image(_prepare_ocr_image(crop))
-        if len(text) >= MIN_CAPTION_CHARS and has_arabic(text):
-            return text
-    return ""
+    crops = _caption_crops(img)
+    if preferred_idx is not None and 0 <= preferred_idx < len(crops):
+        order = [preferred_idx] + [i for i in range(len(crops)) if i != preferred_idx]
+    else:
+        order = list(range(len(crops)))
+    for i in order:
+        text = ocr_image(_prepare_ocr_image(crops[i]))
+        if (len(text) >= MIN_CAPTION_CHARS
+                and has_arabic(text)
+                and not _is_spaced_single_letters(text)):
+            return text, i
+    return "", None
 
 
 def _judge_ocr_rows(rows: list[dict], frame_dir: Path) -> list[dict]:
@@ -596,6 +626,11 @@ def ocr_frames(
     skipped_after_video_stop = 0
     stop_after_region: int | None = None
     region_state: dict[int, dict] = {}
+    # Sticky preferred caption band per video: once a crop succeeds, try it
+    # first on later frames to (a) cut OCR calls 4x in the steady state and
+    # (b) avoid earlier bands hallucinating garbage Arabic before the
+    # correct band is reached.
+    preferred_crop_idx: int | None = None
     with open(debug_path, "w", encoding="utf-8") as debug:
         for ts, frame in frames:
             region = speech_region_index(ts)
@@ -621,19 +656,21 @@ def ocr_frames(
                 continue
 
             try:
-                raw = ocr_frame(frame)
+                raw, won_idx = ocr_frame(frame, preferred_crop_idx)
             except OcrServerError as e:
                 # Transient: retry once, then keep the frame and skip.
                 print(f"  [ocr] server error on {frame.name}: {e} - retrying")
                 try:
-                    raw = ocr_frame(frame)
+                    raw, won_idx = ocr_frame(frame, preferred_crop_idx)
                 except OcrServerError as e2:
                     print(f"  [ocr] retry failed on {frame.name}: {e2} "
                           "- keeping frame, skipping")
-                    raw = ""
+                    raw, won_idx = "", None
 
             text = raw if (len(raw) >= MIN_CAPTION_CHARS
                            and has_arabic(raw)) else ""
+            if text and won_idx is not None:
+                preferred_crop_idx = won_idx
             if not text:
                 if state["seen_caption"]:
                     state["trailing_blank_run"] += 1

@@ -70,6 +70,9 @@ CAPTION_CROPS = [
     (0.35, 0.75),  # oversized center captions that span mid-frame (e.g. "هاذو")
     (0.30, 0.58),  # centered captions
     (0.55, 0.78),  # lower overlay captions, e.g. "هاكو"
+    (0.70, 0.90),  # lower-third single-word captions, e.g. "طرق"
+    (0.0, 1.0),    # full-frame fallback for creators whose captions sit
+                   # outside the bands above (e.g. mid-chest overlays)
 ]
 # Backward-compatible default used by single-crop debug helpers.
 CAPTION_CROP = CAPTION_CROPS[0]

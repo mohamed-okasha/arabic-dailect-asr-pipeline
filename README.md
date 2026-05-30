@@ -233,3 +233,10 @@ position. Captions sit in different bands per account.
 - Auto-generated captions can lag the audio. VAD-driven segmentation
   mitigates this (audio timing is the ground truth) but offsets of
   a few hundred ms still occur.
+- OCR misreads stylized/decorative fonts. Captions rendered in artistic
+  or non-standard typefaces are frequently mis-transcribed.
+- Static on-screen text that stays for the whole video can be picked up
+  as a caption. The LLM-judge could be upgraded to a multimodal pass that
+  receives the audio clip *plus* the frame and text (not just frame + text
+  as today) and decides whether the output actually matches the speech.
+- Throughput is slow and needs optimization.
